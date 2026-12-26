@@ -8,7 +8,7 @@ const commandCenterTG8Build = [
             {
                 id: "cc-tg6",
                 type: "cc",
-                name: "Command Center TG 6-1",
+                name: "Command Center TG 6",
                 level: 60,
                 buildTime: 155520,
                 cost: {
