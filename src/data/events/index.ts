@@ -12,6 +12,7 @@ import { defeatBeasts } from "./defeatBeasts";
 import { desertTrial } from "./desertTrial";
 import { eternitysReach } from "./eternitysReach";
 import { fishingTournament } from "./fishingTournament";
+import { flamedragonTyrant } from "./flamedragonTyrant";
 import { goldenGlaives } from "./goldenGlaives";
 import { hallOfHeroes } from "./hallOfHeroes";
 import { heroRoulette } from "./heroRoulette";
@@ -29,6 +30,7 @@ export const allEvents = [
     kvkPreparationPhase,
     kvkBattlePhase,
     castleBattle,
+    flamedragonTyrant,
     strongestGovernor,
     heroRoulette,
 

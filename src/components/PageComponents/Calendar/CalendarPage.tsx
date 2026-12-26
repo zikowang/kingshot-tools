@@ -19,10 +19,14 @@ import {
     VStack,
 } from "@chakra-ui/react";
 import { getUTC } from "@/lib/time";
-import { useEffect, useRef, type PropsWithChildren } from "react";
+import type { PropsWithChildren } from "react";
+import {
+    getDayLabel,
+    getUpcomingIntervalDays,
+    INTERVAL_SIZE,
+    isEventActive,
+} from "./calendarDays";
 
-const INTERVAL_SIZE = 28;
-const INTERVAL_DAYS = new Array(INTERVAL_SIZE).fill(0).map((_, i) => i + 1);
 const SERVER_START_DATE = getUTC(new Date("2025-05-30T00:00:00.000Z"));
 const FIRST_DAY_AFTER_FIRST_KVK = getUTC(new Date("2025-08-18T00:00:00.000Z"));
 
@@ -63,24 +67,11 @@ function getIntervalDay() {
     return result || INTERVAL_SIZE;
 }
 
-function getDayDiffsForDate(day: number): [string, Date] {
-    const intervalDay = getIntervalDay();
+function getDateInDays(offset: number) {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
 
-    const diff = intervalDay - day;
-
-    if (diff === 0) {
-        return ["Today", new Date()];
-    }
-
-    if (diff === -1) {
-        return ["Tomorrow", new Date(Date.now() + 86400000)];
-    }
-
-    if (diff < 0) {
-        return [`in ${Math.abs(diff)} days`, new Date(Date.now() + Math.abs(diff) * 86400000)];
-    }
-
-    return [`in ${28 - diff} days`, new Date(Date.now() + (28 - diff) * 86400000)];
+    return date;
 }
 
 const EventInformationPopover = ({
@@ -252,28 +243,28 @@ const CalendarRow = ({ event }: { event: Event }) => {
                 </HStack>
             </Table.Cell>
 
-            {INTERVAL_DAYS.map((day) => {
-                const isActive = event.days.includes(day);
-                const isActiveDay = intervalDay === day;
-                const [dayDiffText, date] = getDayDiffsForDate(day);
+            {getUpcomingIntervalDays(intervalDay).map((day, offset) => {
+                const isActive = isEventActive(
+                    event,
+                    day,
+                    new Date(LOCAL_NOW.getTime() + offset * 86400000)
+                );
+                const isActiveDay = offset === 0;
 
                 if (!isActive) {
                     return (
-                        <CalendarCell
-                            key={`${event.id}-${day}`}
-                            isActiveDay={intervalDay === day}
-                        />
+                        <CalendarCell key={`${event.id}-${day}`} isActiveDay={isActiveDay} />
                     );
                 }
 
                 return (
-                    <CalendarCell key={`${event.id}-${day}`} isActiveDay={intervalDay === day}>
+                    <CalendarCell key={`${event.id}-${day}`} isActiveDay={isActiveDay}>
                         <EventInformationPopover
                             event={event}
                             isActive={isActive}
                             isActiveDay={isActiveDay}
-                            dayDiffText={dayDiffText}
-                            date={date}
+                            dayDiffText={getDayLabel(offset)}
+                            date={getDateInDays(offset)}
                         />
                     </CalendarCell>
                 );
@@ -304,9 +295,9 @@ const CalendarDaysHeader = () => {
                 </HStack>
             </Table.ColumnHeader>
 
-            {INTERVAL_DAYS.map((day) => {
-                const isActiveDay = intervalDay === day;
-                const [, date] = getDayDiffsForDate(day);
+            {getUpcomingIntervalDays(intervalDay).map((day, offset) => {
+                const isActiveDay = offset === 0;
+                const date = getDateInDays(offset);
 
                 return (
                     <Table.ColumnHeader
@@ -341,29 +332,13 @@ const CalendarDaysHeader = () => {
 };
 
 const CalendarPage = () => {
-    const calendarRef = useRef<HTMLDivElement>(null);
-
-    const intervalDay = getIntervalDay();
-
-    useEffect(() => {
-        if (intervalDay <= 3) {
-            return;
-        }
-
-        if (calendarRef.current) {
-            const scrollTo = (intervalDay - 1) * 50 + 25;
-
-            calendarRef.current.scrollTo({ left: scrollTo, behavior: "smooth" });
-        }
-    }, [intervalDay]);
-
     return (
         <ReactLayout>
             <Text textStyle="3xl" fontWeight="bold">
                 Calendar #351
             </Text>
 
-            <Table.ScrollArea height="calc(100vh - 210px)" ref={calendarRef} mt={8}>
+            <Table.ScrollArea height="calc(100vh - 210px)" mt={8}>
                 <Table.Root
                     size="sm"
                     showColumnBorder
