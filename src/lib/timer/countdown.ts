@@ -3,8 +3,8 @@
 import { SEND_NOW_MS } from "./protocol";
 
 const URGENT_MS = 10_000;
-/** Later than this, "Send now" would be wrong. */
-const SPEAK_NOW_MS = 1_000;
+/** Phones slow pages down in the back, so the sound may come this much late. */
+const GET_READY_MS = 2_000;
 const BLINK_MS = 3_000;
 const BLINK_CYCLE_MS = 500;
 
@@ -35,13 +35,11 @@ export function getCountdownView(sendAt: number | null, now: number): CountdownV
     return { state: "waiting", big: "Hold", small: "" };
 }
 
-/** What the voice says at this moment: the last 10 seconds, then "Send now". Else empty. */
-export function getSpokenText(sendAt: number | null, now: number) {
-    const left = sendAt === null ? -Infinity : sendAt - now;
+/** Time for the "get ready" sound, 10 seconds before the send time. */
+export function isGetReadyTime(sendAt: number, now: number) {
+    const left = sendAt - now;
 
-    if (left > URGENT_MS || left <= -SPEAK_NOW_MS) return "";
-
-    return left > 0 ? String(Math.ceil(left / 1000)) : "Send now";
+    return left <= URGENT_MS && left > URGENT_MS - GET_READY_MS;
 }
 
 /** A new timer swaps the window colors twice a second for 3 seconds. */

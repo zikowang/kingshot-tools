@@ -1,16 +1,19 @@
 /** @format */
 
-import { getSpokenText } from "@/lib/timer/countdown";
 import type { TimerConnection } from "@/lib/timer/connection";
+import { isGetReadyTime } from "@/lib/timer/countdown";
+
+type Snapshot = Pick<TimerConnection, "timer" | "timerReceivedAt"> & { serverNow: number };
 
 /**
- * Ping for a new timer, and a spoken countdown. Kept apart from the video, which stays muted:
- * a video with sound can pause the sound of the game.
+ * Ping for a new timer, beep and voice 10 seconds before its end. Kept apart from the video,
+ * which stays muted: a video with sound can pause the sound of the game.
  */
 export class TimerSounds {
     private audio: AudioContext | null = null;
     private lastReceivedAt = -Infinity;
-    private lastSpoken = "";
+    /** Send time of the timer that already had its "get ready". */
+    private readyFor = 0;
 
     /** Must run inside a tap. Browsers keep pages silent before that. */
     unlock() {
@@ -18,25 +21,26 @@ export class TimerSounds {
         this.audio.resume().catch(() => {});
 
         // iPhones only let a page speak later if it spoke during a tap once.
-        const silence = new SpeechSynthesisUtterance(" ");
-        silence.volume = 0;
-        speechSynthesis.speak(silence);
+        this.speak(" ", 0);
     }
 
     /** Call often, it finds out itself if something is due. */
     update({ timer, timerReceivedAt, serverNow }: Snapshot) {
-        const text = getSpokenText(timer?.sendAt ?? null, serverNow);
-        const spoken = text && `${timer?.sendAt} ${text}`;
         const isNewTimer = timerReceivedAt !== this.lastReceivedAt;
-        const isNewText = spoken !== "" && spoken !== this.lastSpoken;
+        const isGetReady =
+            timer !== null &&
+            timer.sendAt !== this.readyFor &&
+            isGetReadyTime(timer.sendAt, serverNow);
 
         // Remembered first, so a sound that fails is not tried again and again.
         this.lastReceivedAt = timerReceivedAt;
-        this.lastSpoken = spoken;
+        if (isGetReady) this.readyFor = timer.sendAt;
 
-        if (!this.audio) return;
-        if (isNewTimer) this.ping(this.audio);
-        if (isNewText) this.speak(text);
+        if (isNewTimer) this.play([880, 1320]); // two short notes, going up
+        if (isGetReady) {
+            this.play([1000]);
+            setTimeout(() => this.speak("Get ready now"), 300); // after the beep
+        }
     }
 
     close() {
@@ -45,11 +49,12 @@ export class TimerSounds {
         speechSynthesis.cancel();
     }
 
-    /** Two short notes, going up. */
-    private ping(audio: AudioContext) {
-        audio.resume().catch(() => {});
+    private play(notes: number[]) {
+        const { audio } = this;
+        if (!audio) return;
 
-        [880, 1320].forEach((frequency, i) => {
+        audio.resume().catch(() => {});
+        notes.forEach((frequency, i) => {
             const start = audio.currentTime + i * 0.15;
             const tone = audio.createOscillator();
             const volume = audio.createGain();
@@ -63,15 +68,12 @@ export class TimerSounds {
         });
     }
 
-    private speak(text: string) {
+    private speak(text: string, volume = 1) {
+        if (!this.audio) return;
+
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = "en-US";
-        utterance.rate = 1.2; // every number must fit into its second
-
-        // A late number is wrong, so never queue them.
-        if (speechSynthesis.speaking) speechSynthesis.cancel();
+        utterance.volume = volume;
         speechSynthesis.speak(utterance);
     }
 }
-
-type Snapshot = Pick<TimerConnection, "timer" | "timerReceivedAt"> & { serverNow: number };

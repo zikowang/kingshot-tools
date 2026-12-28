@@ -1,7 +1,7 @@
 /** @format */
 
 import { describe, expect, it } from "vitest";
-import { getCountdownView, getSpokenText, isBlinkOn } from "./countdown";
+import { getCountdownView, isBlinkOn, isGetReadyTime } from "./countdown";
 
 const SEND_AT = 1_000_000_000;
 const at = (msLeft: number) => getCountdownView(SEND_AT, SEND_AT - msLeft);
@@ -34,22 +34,15 @@ describe("getCountdownView", () => {
     });
 });
 
-describe("getSpokenText", () => {
+describe("isGetReadyTime", () => {
     it.each([
-        [10_001, ""],
-        [10_000, "10"],
-        [9_001, "10"],
-        [9_000, "9"],
-        [1, "1"],
-        [0, "Send now"],
-        [-999, "Send now"],
-        [-1_000, ""],
-    ])("%i ms left says '%s'", (left, text) => {
-        expect(getSpokenText(SEND_AT, SEND_AT - left)).toBe(text);
-    });
-
-    it("says nothing without a timer", () => {
-        expect(getSpokenText(null, SEND_AT)).toBe("");
+        [10_001, false],
+        [10_000, true],
+        [8_001, true],
+        [8_000, false],
+        [-1, false],
+    ])("%i ms left: %s", (left, expected) => {
+        expect(isGetReadyTime(SEND_AT, SEND_AT - left)).toBe(expected);
     });
 });
 
