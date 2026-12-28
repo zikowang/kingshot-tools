@@ -7,7 +7,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-    { ignores: ["dist/", ".astro/", "node_modules/", "src/data/"] },
+    { ignores: ["dist/", ".astro/", "node_modules/", "src/data/", "**/.cloudflare/"] },
     js.configs.recommended,
     ...tseslint.configs.recommended,
     {
@@ -17,6 +17,11 @@ export default defineConfig(
         rules: {
             "react-hooks/rules-of-hooks": "error",
             "react-hooks/exhaustive-deps": "warn",
+        },
+    },
+    {
+        files: ["src/**/*.{ts,tsx}", "worker/**/*.ts"],
+        rules: {
             "@typescript-eslint/no-unused-vars": [
                 "error",
                 { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },

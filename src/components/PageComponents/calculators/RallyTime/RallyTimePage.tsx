@@ -2,10 +2,11 @@
 
 import { writeJson } from "@/lib/localStorage";
 import ReactLayout from "@/layouts/ReactLayout";
-import { Text } from "@chakra-ui/react";
+import { Separator, Text } from "@chakra-ui/react";
 
 import { useEffect, useState } from "react";
 import RallyTimeForm from "./RallyTimeForm";
+import TimerControls from "./TimerControls";
 import {
     createRallyStarter,
     DEFAULT_QUICK_SET_MINUTES,
@@ -72,6 +73,8 @@ const RallyTimePage = () => {
                     </Text>
 
                     <RallyTimeForm data={result} updateData={updateResult} />
+                    <Separator size="lg" width="100%" my={4} />
+                    <TimerControls starters={result.rallyStarters} />
                 </>
             ) : null}
         </ReactLayout>

@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local work. Use long random values in production.
+GROUP_CODE=local-group
+ADMIN_SECRET=local-admin

@@ -1,0 +1,10 @@
+---
+import '@/styles/global.css';
+
+import TimerPage from '@/components/PageComponents/Timer/TimerPage';
+import DefaultLayout from '@/layouts/default-layout.astro';
+---
+
+<DefaultLayout title="Floating Timer">
+  <TimerPage client:only="react" />
+</DefaultLayout>

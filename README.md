@@ -10,6 +10,7 @@ Built with [Astro](https://astro.build), React and [Chakra UI](https://chakra-ui
 | --- | --- |
 | `/calendar` | Event calendar for the 28-day cycle |
 | `/calculators/rally-time` | Rally timer: start times per leader for a shared hit time (UTC) |
+| `/timer` | Floating countdown for one player, to keep over the game (needs the group code) |
 | `/calculators/troop` | Troop training and promotion time, cost and points |
 | `/calculators/truegold` | Truegold building upgrade time and cost |
 | `/calculators/replenishment-time` | Replenishment time |
@@ -47,9 +48,33 @@ src/
   data/         Game data: buildings, troops, events
   lib/          Shared helpers (time, localStorage, form params, hooks)
   types/        Shared TypeScript types
+worker/         Timer server (Cloudflare Worker with a Durable Object)
 ```
 
 Tests live next to the code as `*.test.ts`.
+
+## Floating timers
+
+The Rally Timer page sends each player's start time to the timer server. The server pushes it to that player's `/timer` page, which counts down in a Picture-in-Picture window.
+
+The server is a separate project in `worker/`, with its own dependencies. To run it locally:
+
+```sh
+npm --prefix worker install
+cp worker/.dev.vars.example worker/.dev.vars
+npm --prefix worker run dev
+```
+
+`npm run dev` then uses it through `.env.development`. Check it with `npm --prefix worker run check` and `npm --prefix worker test`.
+
+It needs two secrets, which never go into the repo or the page:
+
+| Secret | Who has it |
+| --- | --- |
+| `GROUP_CODE` | Every player, to open `/timer` |
+| `ADMIN_SECRET` | Whoever sends and cancels timers |
+
+Pushing to `main` does **not** deploy the server. Deploy it by hand with `npm --prefix worker run deploy`. If its address changes, update `src/lib/timer/config.ts` or set `PUBLIC_TIMER_URL` for the site build.
 
 ## Deployment
 
