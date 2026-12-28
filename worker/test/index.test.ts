@@ -1,6 +1,6 @@
 /** @format */
 
-import { evictDurableObject, reset } from "cloudflare:test";
+import { evictDurableObject, reset, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -12,15 +12,17 @@ import {
 
 const GROUP = "gruppe22";
 const OTHER_GROUP = "andere33";
+const KEY = "k".repeat(32);
+const OTHER_KEY = "x".repeat(32);
 const ANNA = { id: "a", name: "Anna" };
 const BEN = { id: "b", name: "Ben" };
 const PLAYERS = [ANNA, BEN];
 const inSeconds = (s: number): number => Date.now() + s * 1000;
 
-function admin(method: string, path = "", body?: unknown, secret = "test-admin", group = GROUP) {
+function admin(method: string, path = "", body?: unknown, key = KEY, group = GROUP) {
     return exports.default.fetch(`https://timer.test/admin/timers${path}`, {
         method,
-        headers: { Authorization: `Bearer ${secret}`, [GROUP_CODE_HEADER]: group },
+        headers: { Authorization: `Bearer ${key}`, [GROUP_CODE_HEADER]: group },
         body: body === undefined ? undefined : JSON.stringify(body),
     });
 }
@@ -61,10 +63,10 @@ describe("access", () => {
         ["POST", ""],
         ["DELETE", ""],
         ["DELETE", "/a"],
-    ])("refuses %s %s without the admin secret", async (method, path) => {
+    ])("refuses %s %s without the key of the page that owns the group", async (method, path) => {
         await sendTimers([{ id: "a", sendAt: inSeconds(60) }]);
 
-        for (const wrong of ["", "nope", GROUP]) {
+        for (const wrong of ["", "nope", GROUP, OTHER_KEY]) {
             const body = method === "POST" ? { players: [], timers: [] } : undefined;
             expect((await admin(method, path, body, wrong)).status).toBe(401);
         }
@@ -73,7 +75,7 @@ describe("access", () => {
 
     it("refuses a wrong group code and tells nothing", async () => {
         await sendTimers([]);
-        for (const wrong of ["nope", "", "test-admin", OTHER_GROUP]) {
+        for (const wrong of ["nope", "", OTHER_KEY, OTHER_GROUP]) {
             const phone = await join("a", wrong);
             expect(phone.closeCode).toBe(4001);
             expect(phone.states).toHaveLength(0);
@@ -85,8 +87,19 @@ describe("access", () => {
         expect((await join("a", OTHER_GROUP)).closeCode).toBe(4001);
     });
 
-    it("needs a proper group code from the admin too", async () => {
-        expect((await admin("GET", "", undefined, "test-admin", "short")).status).toBe(400);
+    it("gives a group from before page keys to the first page that uses it", async () => {
+        await sendTimers([]);
+        await runInDurableObject(exports.TimerRoom.getByName(GROUP), (_, { storage }) => {
+            storage.sql.exec("DROP TABLE owner");
+        });
+
+        expect((await admin("GET")).status).toBe(200);
+        expect((await admin("GET", "", undefined, OTHER_KEY)).status).toBe(401);
+        expect((await adminState()).players).toHaveLength(2);
+    });
+
+    it("needs a proper group code from the page too", async () => {
+        expect((await admin("GET", "", undefined, KEY, "short")).status).toBe(400);
     });
 
     it("shows a player only their own timer", async () => {
@@ -114,7 +127,7 @@ describe("groups", () => {
     beforeEach(async () => {
         await sendTimers([{ id: "a", sendAt }]);
         const body = { players: [otherAnna], timers: [{ id: "a", sendAt: sendAt + 5_000 }] };
-        await admin("POST", "", body, "test-admin", OTHER_GROUP);
+        await admin("POST", "", body, OTHER_KEY, OTHER_GROUP);
     });
 
     it("keeps players and timers of two groups apart, even with the same player id", async () => {
@@ -137,7 +150,7 @@ describe("groups", () => {
         await admin("DELETE");
         expect((await adminState()).players[0]?.timer).toBeNull();
 
-        const response = await admin("GET", "", undefined, "test-admin", OTHER_GROUP);
+        const response = await admin("GET", "", undefined, OTHER_KEY, OTHER_GROUP);
         const other: AdminState = await response.json();
         expect(other.players[0]).toMatchObject({
             connected: true,
@@ -222,6 +235,7 @@ describe("timers", () => {
         ["a double player", { players: [ANNA, ANNA], timers: [] }],
         ["a nameless player", { players: [{ id: "a", name: "" }], timers: [] }],
         ["no data", null],
+        ["a huge request", { players: PLAYERS, timers: [], junk: "x".repeat(60_000) }],
     ])("refuses %s and changes nothing", async (_, body) => {
         const sendAt = inSeconds(60);
         await sendTimers([{ id: "a", sendAt }]);

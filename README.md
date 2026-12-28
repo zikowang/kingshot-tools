@@ -61,15 +61,14 @@ The server is a separate project in `worker/`, with its own dependencies. To run
 
 ```sh
 npm --prefix worker install
-cp worker/.dev.vars.example worker/.dev.vars
 npm --prefix worker run dev
 ```
 
 `npm run dev` then uses it through `.env.development`. Check it with `npm --prefix worker run check` and `npm --prefix worker test`.
 
-Every Rally Timer page has its own group with its own group code. The code is made in the browser, saved there next to the starters, and shown under "Floating timers". Players type it on `/timer`. Groups cannot see each other.
+Every Rally Timer page has its own group with its own group code. The code is made in the browser, saved there next to the starters, and shown in the Hit Time section. Players type it on `/timer`. Groups cannot see each other. The switch "Send timers to players" turns the feature off for that browser.
 
-Sending and cancelling also needs the secret `ADMIN_SECRET`. It never goes into the repo or the page.
+Only the page that made a group can send and cancel its timers. It proves this with a random key that stays in the browser; the server keeps a hash of it.
 
 Pushing to `main` does **not** deploy the server. Deploy it by hand with `npm --prefix worker run deploy`. If its address changes, update `src/lib/timer/config.ts` or set `PUBLIC_TIMER_URL` for the site build.
 

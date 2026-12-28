@@ -33,7 +33,7 @@ export class TimerRoom extends DurableObject {
     // --- phones ---
 
     override fetch(): Response {
-        // Only the admin makes groups. Guessing a code must not.
+        // Only a Rally Timer page makes groups. Guessing a code must not.
         if (!this.isGroup()) return refuseSocket();
 
         this.dropDeadSockets();
@@ -64,10 +64,16 @@ export class TimerRoom extends DurableObject {
         ws.close();
     }
 
-    // --- admin (the Worker checks the secret before calling these) ---
+    // --- the Rally Timer page that owns the group. Null means: wrong key ---
 
-    sendTimers({ players, timers }: SendTimersRequest): AdminState {
+    getState(keyHash: string): AdminState | null {
+        return this.isOwner(keyHash) ? this.getAdminState() : null;
+    }
+
+    sendTimers(keyHash: string, { players, timers }: SendTimersRequest): AdminState | null {
         this.createGroup();
+        if (!this.isOwner(keyHash)) return null;
+
         const setAt = this.nextSetAt();
         this.ctx.storage.transactionSync(() => {
             this.sql.exec("DELETE FROM players");
@@ -87,19 +93,21 @@ export class TimerRoom extends DurableObject {
         return this.getAdminState();
     }
 
-    cancelTimer(playerId: string): AdminState {
+    cancelTimer(keyHash: string, playerId: string): AdminState | null {
+        if (!this.isOwner(keyHash)) return null;
         if (this.isGroup()) this.sql.exec("DELETE FROM timers WHERE player_id = ?", playerId);
         this.broadcast();
         return this.getAdminState();
     }
 
-    cancelAllTimers(): AdminState {
+    cancelAllTimers(keyHash: string): AdminState | null {
+        if (!this.isOwner(keyHash)) return null;
         if (this.isGroup()) this.sql.exec("DELETE FROM timers");
         this.broadcast();
         return this.getAdminState();
     }
 
-    getAdminState(): AdminState {
+    private getAdminState(): AdminState {
         const now = Date.now();
         const connected = new Set(
             this.ctx
@@ -120,14 +128,27 @@ export class TimerRoom extends DurableObject {
 
     // --- helpers ---
 
-    /** A group exists once the admin saved a player list for its code. */
+    /** A group exists once its page saved a player list. */
     private isGroup(): boolean {
         return (
             this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'players'").toArray().length > 0
         );
     }
 
+    /** The first page to use a group owns it. Players know the code, but not the page's key. */
+    private isOwner(keyHash: string): boolean {
+        if (!this.isGroup()) return true;
+
+        this.createGroup(); // adds the owner table to groups made before it existed
+        this.sql.exec("INSERT INTO owner SELECT ? WHERE NOT EXISTS (SELECT 1 FROM owner)", keyHash);
+        return (
+            this.sql.exec<{ key_hash: string }>("SELECT key_hash FROM owner").one().key_hash ===
+            keyHash
+        );
+    }
+
     private createGroup(): void {
+        this.sql.exec("CREATE TABLE IF NOT EXISTS owner (key_hash TEXT NOT NULL)");
         this.sql.exec(
             "CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL)"
         );

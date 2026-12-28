@@ -3,31 +3,24 @@
 import { TIMER_URL } from "./config";
 import { GROUP_CODE_HEADER, type AdminState, type SendTimersRequest } from "./protocol";
 
-export type AdminAccess = { secret: string; groupCode: string };
+/** A Rally Timer page's own group: `code` is shared with players, `key` never leaves the page. */
+export type OwnGroup = { code: string; key: string };
 
-export class WrongSecretError extends Error {}
-
-async function call(
-    { secret, groupCode }: AdminAccess,
-    method: string,
-    path = "",
-    body?: SendTimersRequest
-) {
+async function call({ code, key }: OwnGroup, method: string, path = "", body?: SendTimersRequest) {
     const response = await fetch(`${TIMER_URL}/admin/timers${path}`, {
         method,
-        headers: { Authorization: `Bearer ${secret}`, [GROUP_CODE_HEADER]: groupCode },
+        headers: { Authorization: `Bearer ${key}`, [GROUP_CODE_HEADER]: code },
         body: body && JSON.stringify(body),
     });
 
-    if (response.status === 401) throw new WrongSecretError("Wrong admin secret");
     if (!response.ok) throw new Error(`Timer server said ${response.status}`);
 
     return (await response.json()) as AdminState;
 }
 
-export const getAdminState = (access: AdminAccess) => call(access, "GET");
-export const sendTimers = (access: AdminAccess, request: SendTimersRequest) =>
-    call(access, "POST", "", request);
-export const cancelTimer = (access: AdminAccess, playerId: string) =>
-    call(access, "DELETE", `/${encodeURIComponent(playerId)}`);
-export const cancelAllTimers = (access: AdminAccess) => call(access, "DELETE");
+export const getAdminState = (group: OwnGroup) => call(group, "GET");
+export const sendTimers = (group: OwnGroup, request: SendTimersRequest) =>
+    call(group, "POST", "", request);
+export const cancelTimer = (group: OwnGroup, playerId: string) =>
+    call(group, "DELETE", `/${encodeURIComponent(playerId)}`);
+export const cancelAllTimers = (group: OwnGroup) => call(group, "DELETE");

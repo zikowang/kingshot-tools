@@ -7,7 +7,6 @@ export default defineConfig({
     plugins: [
         cloudflareTest({
             config: true,
-            miniflare: { bindings: { ADMIN_SECRET: "test-admin" } },
         }),
     ],
 });

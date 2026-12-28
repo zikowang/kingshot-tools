@@ -1,7 +1,13 @@
 /** @format */
 
 import { describe, expect, it } from "vitest";
-import { createGroupCode, formatGroupCode, isGroupCode, normalizeGroupCode } from "./groupCode";
+import {
+    createGroupCode,
+    createGroupKey,
+    formatGroupCode,
+    isGroupCode,
+    normalizeGroupCode,
+} from "./groupCode";
 
 describe("group code", () => {
     it("makes a different valid code every time", () => {
@@ -9,6 +15,11 @@ describe("group code", () => {
 
         expect(codes.every(isGroupCode)).toBe(true);
         expect(new Set(codes).size).toBe(500);
+    });
+
+    it("makes a long key", () => {
+        expect(createGroupKey()).toMatch(/^[a-z2-9]{32}$/);
+        expect(createGroupKey()).not.toBe(createGroupKey());
     });
 
     it("accepts the shown form, in any case", () => {

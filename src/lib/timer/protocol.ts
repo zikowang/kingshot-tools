@@ -8,7 +8,7 @@ export const PING_INTERVAL_MS = 20_000;
 export const CLOSE_WRONG_CODE = 4001;
 
 // The group code picks the room, so it is needed before the first message. It travels in a
-// header, never in the URL: as second WebSocket protocol for phones, as this one for the admin.
+// header, never in the URL: as second WebSocket protocol for phones, as this one for the Rally Timer page.
 export const SOCKET_PROTOCOL = "kingshot-timer";
 export const GROUP_CODE_HEADER = "X-Group-Code";
 

@@ -2,6 +2,7 @@
 
 import type { SendTimersRequest } from "../../src/lib/timer/protocol.ts";
 
+const MAX_BODY = 50_000;
 const MAX_PLAYERS = 100;
 const MAX_TEXT = 64;
 const MAX_AHEAD_MS = 24 * 3600 * 1000;
@@ -11,7 +12,8 @@ const isText = (v: unknown): v is string =>
     typeof v === "string" && v.length > 0 && v.length <= MAX_TEXT;
 
 /** Check a send request. Returns null if any part is wrong, so nothing is half applied. */
-export function parseSendTimers(body: unknown, now: number): SendTimersRequest | null {
+export function parseSendTimers(text: string, now: number): SendTimersRequest | null {
+    const body = text.length <= MAX_BODY ? parseJson(text) : null;
     if (!isObject(body) || !Array.isArray(body.players) || !Array.isArray(body.timers)) return null;
     if (body.players.length > MAX_PLAYERS || body.timers.length > MAX_PLAYERS) return null;
 
@@ -33,4 +35,12 @@ export function parseSendTimers(body: unknown, now: number): SendTimersRequest |
     }
 
     return { players, timers };
+}
+
+function parseJson(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
 }
