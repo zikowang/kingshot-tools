@@ -18,6 +18,7 @@ import {
 import { LuClock, LuUserPlus, LuUserRoundMinus } from "react-icons/lu";
 
 import { useState, type FocusEvent } from "react";
+import CustomStartPreset from "./CustomStartPreset";
 import RallyTimeResult from "./RallyTimerResult";
 import TimeInput from "./TimeInput";
 import {
@@ -141,6 +142,12 @@ const RallyTimeForm = ({
                     onChange={handleSetInputTime}
                 />
 
+                {isStartMode && (
+                    <CustomStartPreset
+                        selectedMinutes={data.selectedQuickSetMinutes}
+                        onRestart={handleQuickSetTime}
+                    />
+                )}
                 <HStack gap={2} flexWrap="wrap">
                     {quickSetOptions.map((option) => {
                         const isSelected = data.selectedQuickSetMinutes === option.minutes;
