@@ -2,7 +2,6 @@
 
 import { Button, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
-import { truncateName } from "@/components/PageComponents/calculators/RallyTime/rallyTime";
 import type { TimerConnection } from "@/lib/timer/connection";
 import { getCountdownView, isBlinkOn } from "@/lib/timer/countdown";
 import { drawWindow, WINDOW_HEIGHT, WINDOW_WIDTH } from "./drawWindow";
@@ -31,7 +30,7 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
         const draw = () => {
             connection.tick();
             drawWindow(context, {
-                name: truncateName(connection.player?.name ?? ""),
+                name: connection.player?.name ?? "",
                 view: getCountdownView(connection.timer?.sendAt ?? null, connection.serverNow()),
                 isOnline: connection.status === "online",
                 isSwapped: isBlinkOn(Date.now() - connection.timerReceivedAt),
