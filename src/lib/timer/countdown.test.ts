@@ -10,7 +10,7 @@ describe("getCountdownView", () => {
     it("waits without a timer", () => {
         expect(getCountdownView(null, SEND_AT)).toEqual({
             state: "waiting",
-            big: "Waiting",
+            big: "Hold",
             small: "",
         });
     });

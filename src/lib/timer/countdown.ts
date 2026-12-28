@@ -30,7 +30,7 @@ export function getCountdownView(sendAt: number | null, now: number): CountdownV
 
     if (left > -SEND_NOW_MS) return { state: "now", big: "SEND NOW", small: "" };
 
-    return { state: "waiting", big: "Waiting", small: "" };
+    return { state: "waiting", big: "Hold", small: "" };
 }
 
 /** A new timer swaps the window colors twice a second for 3 seconds. */

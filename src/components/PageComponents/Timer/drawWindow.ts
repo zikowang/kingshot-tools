@@ -3,14 +3,17 @@
 import type { CountdownView } from "@/lib/timer/countdown";
 
 // One flat line, so the floating window covers little of the game.
-export const WINDOW_WIDTH = 600;
-export const WINDOW_HEIGHT = 100;
+export const WINDOW_WIDTH = 214;
+export const WINDOW_HEIGHT = 36;
+/** Video pixels per unit: phones blow the video up, so it needs more pixels to stay sharp. */
+export const WINDOW_SCALE = 3;
 
 const NAME_LETTERS = 5;
-const FONT_SIZE = 80;
-const PADDING = 14;
-const NAME_WIDTH = 262; // 5 letters
-const TIME_WIDTH = 296; // 6 letters
+const FONT_SIZE = 28;
+const TENTHS_SIZE = 16;
+const PADDING = 5;
+const NAME_WIDTH = 92; // 5 letters
+const TIME_WIDTH = 104; // 6 letters
 const TIME_X = WINDOW_WIDTH - PADDING - TIME_WIDTH;
 const BASELINE = WINDOW_HEIGHT / 2 + FONT_SIZE * 0.36;
 const COLORS: Record<CountdownView["state"], string> = {
@@ -37,6 +40,8 @@ export function drawWindow(
 ) {
     const color = COLORS[view.state];
 
+    g.setTransform(WINDOW_SCALE, 0, 0, WINDOW_SCALE, 0, 0);
+
     g.fillStyle = isSwapped ? "#fff" : color;
     g.fillRect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT);
     g.fillStyle = isSwapped ? color : "#fff";
@@ -52,23 +57,24 @@ export function drawWindow(
         g.font = font(px);
         return g.measureText(text.replace(/\d/g, "0")).width;
     };
-    const fullWidth = measure(view.big, FONT_SIZE) + measure(view.small, FONT_SIZE / 2);
-    const size = Math.min(FONT_SIZE, Math.floor((FONT_SIZE * TIME_WIDTH) / fullWidth));
-    const bigWidth = measure(view.big, size);
-    const x = TIME_X + (TIME_WIDTH - bigWidth - measure(view.small, size / 2));
+    const fullWidth = measure(view.big, FONT_SIZE) + measure(view.small, TENTHS_SIZE);
+    const shrink = Math.min(1, TIME_WIDTH / fullWidth); // only "SEND NOW" is too long
+    const size = FONT_SIZE * shrink;
+    const smallSize = TENTHS_SIZE * shrink;
+    const split = TIME_X + TIME_WIDTH - measure(view.small, smallSize);
     const baseline = WINDOW_HEIGHT / 2 + size * 0.36;
 
     g.textAlign = "right";
     g.font = font(size);
-    g.fillText(view.big, x + bigWidth, baseline);
+    g.fillText(view.big, split, baseline);
     g.textAlign = "left";
-    g.font = font(size / 2);
-    g.fillText(view.small, x + bigWidth, baseline);
+    g.font = font(smallSize);
+    g.fillText(view.small, split, baseline);
 
     if (!isOnline) {
         g.fillStyle = "#facc15";
         g.beginPath();
-        g.arc(WINDOW_WIDTH - 11, 11, 8, 0, Math.PI * 2);
+        g.arc(WINDOW_WIDTH - 4, 4, 3, 0, Math.PI * 2);
         g.fill();
     }
 }

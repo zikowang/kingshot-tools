@@ -4,7 +4,7 @@ import { Button, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
 import type { TimerConnection } from "@/lib/timer/connection";
 import { getCountdownView, isBlinkOn } from "@/lib/timer/countdown";
-import { drawWindow, WINDOW_HEIGHT, WINDOW_WIDTH } from "./drawWindow";
+import { drawWindow, WINDOW_HEIGHT, WINDOW_SCALE, WINDOW_WIDTH } from "./drawWindow";
 
 const FRAMES_PER_SECOND = 10;
 
@@ -23,8 +23,8 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
     useEffect(() => {
         const video = videoRef.current!;
         const canvas = document.createElement("canvas");
-        canvas.width = WINDOW_WIDTH;
-        canvas.height = WINDOW_HEIGHT;
+        canvas.width = WINDOW_WIDTH * WINDOW_SCALE;
+        canvas.height = WINDOW_HEIGHT * WINDOW_SCALE;
         const context = canvas.getContext("2d")!;
 
         const draw = () => {
@@ -74,7 +74,7 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
                 playsInline
                 autoPlay
                 aria-label="Your countdown"
-                style={{ width: "100%", borderRadius: 8 }}
+                style={{ width: WINDOW_WIDTH, alignSelf: "center", borderRadius: 4 }}
             />
             <Button size="lg" colorPalette="blue" disabled={!canStart} onClick={handleStart}>
                 Start floating timer
