@@ -112,7 +112,7 @@ const RallyTimeResult = ({ result }: { result: RallyTimerResult }) => {
             type: isSent && isCopied ? "success" : isSent ? "warning" : "error",
             title: isSent
                 ? `Timers sent to ${count} ${count === 1 ? "player" : "players"}`
-                : "Timers not sent: server not reached",
+                : "Timers not sent, please try again",
             description: isCopied ? "Start times copied to clipboard" : "Copy failed",
         });
     };
@@ -202,6 +202,11 @@ const RallyTimeResult = ({ result }: { result: RallyTimerResult }) => {
                             />
                         </HStack>
                     </VStack>
+                )}
+                {timers.isEnabled && timers.isNewCode && (
+                    <Text color="orange.500">
+                        This is a new group code. Your players must join with it.
+                    </Text>
                 )}
                 {timers.isEnabled && timers.error && <Text color="red.500">{timers.error}</Text>}
             </Box>

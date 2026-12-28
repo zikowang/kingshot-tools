@@ -1,10 +1,11 @@
 /** @format */
 
 import { TIMER_URL } from "./config";
+import type { OwnGroup } from "./ownGroup";
 import { GROUP_CODE_HEADER, type AdminState, type SendTimersRequest } from "./protocol";
 
-/** A Rally Timer page's own group: `code` is shared with players, `key` never leaves the page. */
-export type OwnGroup = { code: string; key: string };
+/** The group belongs to another page. */
+export class NotOwnerError extends Error {}
 
 async function call({ code, key }: OwnGroup, method: string, path = "", body?: SendTimersRequest) {
     const response = await fetch(`${TIMER_URL}/admin/timers${path}`, {
@@ -13,6 +14,7 @@ async function call({ code, key }: OwnGroup, method: string, path = "", body?: S
         body: body && JSON.stringify(body),
     });
 
+    if (response.status === 401) throw new NotOwnerError("Group belongs to another page");
     if (!response.ok) throw new Error(`Timer server said ${response.status}`);
 
     return (await response.json()) as AdminState;

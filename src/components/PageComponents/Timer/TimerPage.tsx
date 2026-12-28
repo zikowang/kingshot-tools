@@ -2,7 +2,7 @@
 
 import ReactLayout from "@/layouts/ReactLayout";
 import { readJson, writeJson } from "@/lib/localStorage";
-import { normalizeGroupCode } from "@/lib/timer/groupCode";
+import { formatGroupCode, normalizeGroupCode } from "@/lib/timer/groupCode";
 import { Button, Input, Text, VStack } from "@chakra-ui/react";
 import { useState, type FormEvent } from "react";
 import FloatingWindow from "./FloatingWindow";
@@ -55,6 +55,7 @@ const PlayerTimer = ({ code, onNewCode }: { code: string; onNewCode: (code: stri
     const [savedPlayerId] = useState(() => readJson<string>(PLAYER_KEY));
     const connection = useTimerConnection(code, savedPlayerId);
     const [isPicking, setIsPicking] = useState(false);
+    const [isChangingGroup, setIsChangingGroup] = useState(false);
     const { status, player, players } = connection;
     const showPicker = isPicking || (status === "online" && !player);
 
@@ -95,6 +96,24 @@ const PlayerTimer = ({ code, onNewCode }: { code: string; onNewCode: (code: stri
                     Not {player.name}? Change name
                 </Button>
             )}
+
+            {/* The old group stays connected until the new code is sent. */}
+            {status !== "refused" &&
+                (isChangingGroup ? (
+                    <VStack alignItems="stretch" gap={3}>
+                        <Text>
+                            Your group now: <b>{formatGroupCode(code)}</b>
+                        </Text>
+                        <CodeForm onSubmit={onNewCode} />
+                        <Button variant="ghost" onClick={() => setIsChangingGroup(false)}>
+                            Keep this group
+                        </Button>
+                    </VStack>
+                ) : (
+                    <Button variant="ghost" onClick={() => setIsChangingGroup(true)}>
+                        Change group
+                    </Button>
+                ))}
         </VStack>
     );
 };
