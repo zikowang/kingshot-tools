@@ -1,5 +1,6 @@
 /** @format */
 
+import { formatUtcTime } from "@/lib/time";
 import { SEND_NOW_MS } from "./protocol";
 
 const URGENT_MS = 10_000;
@@ -11,11 +12,18 @@ export type CountdownView = {
     big: string;
     /** Tenths, drawn smaller than the rest. */
     small: string;
+    /** When to send, as HH:MM:SS in UTC. Empty without a timer. */
+    startTime: string;
 };
 
 /** What the floating window shows. `now` is server time. */
 export function getCountdownView(sendAt: number | null, now: number): CountdownView {
-    const left = sendAt === null ? -Infinity : sendAt - now;
+    const waiting: CountdownView = { state: "waiting", big: "Hold", small: "", startTime: "" };
+
+    if (sendAt === null) return waiting;
+
+    const left = sendAt - now;
+    const startTime = formatUtcTime(new Date(sendAt));
 
     if (left > 0) {
         const tenths = Math.ceil(left / 100);
@@ -25,12 +33,13 @@ export function getCountdownView(sendAt: number | null, now: number): CountdownV
             state: left <= URGENT_MS ? "urgent" : "running",
             big: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
             small: `.${tenths % 10}`,
+            startTime,
         };
     }
 
-    if (left > -SEND_NOW_MS) return { state: "now", big: "SEND NOW", small: "" };
+    if (left > -SEND_NOW_MS) return { state: "now", big: "SEND NOW", small: "", startTime };
 
-    return { state: "waiting", big: "Hold", small: "" };
+    return waiting;
 }
 
 /** A new timer swaps the window colors twice a second for 3 seconds. */

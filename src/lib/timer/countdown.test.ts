@@ -12,6 +12,7 @@ describe("getCountdownView", () => {
             state: "waiting",
             big: "Hold",
             small: "",
+            startTime: "",
         });
     });
 
@@ -24,13 +25,14 @@ describe("getCountdownView", () => {
         [10_000, "0:10", ".0", "urgent"],
         [1, "0:00", ".1", "urgent"],
     ])("%i ms left shows %s%s (%s)", (left, big, small, state) => {
-        expect(at(left)).toEqual({ big, small, state });
+        expect(at(left)).toEqual({ big, small, state, startTime: "13:46:40" });
     });
 
     it("shows SEND NOW for exactly 5 seconds, then waits", () => {
         expect(at(0).state).toBe("now");
         expect(at(-4_999).big).toBe("SEND NOW");
         expect(at(-5_000).state).toBe("waiting");
+        expect(at(-5_000).startTime).toBe("");
     });
 });
 

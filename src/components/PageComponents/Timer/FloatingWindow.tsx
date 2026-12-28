@@ -1,13 +1,22 @@
 /** @format */
 
-import { Button, Text, VStack } from "@chakra-ui/react";
+import { Button, HStack, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
+import { readJson, writeJson } from "@/lib/localStorage";
 import type { TimerConnection } from "@/lib/timer/connection";
 import { getCountdownView, isBlinkOn } from "@/lib/timer/countdown";
 import { TimerSounds } from "./timerSounds";
-import { drawWindow, WINDOW_HEIGHT, WINDOW_SCALE, WINDOW_WIDTH } from "./drawWindow";
+import { drawWindow, isWindowShape, WINDOW_SHAPES, type WindowShape } from "./drawWindow";
 
 const FRAMES_PER_SECOND = 10;
+const SHAPE_KEY = "timer.windowShape";
+const SHAPES = Object.keys(WINDOW_SHAPES) as WindowShape[];
+
+function getSavedShape(): WindowShape {
+    const saved = readJson<unknown>(SHAPE_KEY);
+
+    return isWindowShape(saved) ? saved : "3:1";
+}
 
 /** Safari on iPhone has its own way to float a video. */
 type SafariVideo = HTMLVideoElement & {
@@ -21,17 +30,18 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
     const videoRef = useRef<SafariVideo>(null);
     const [sounds] = useState(() => new TimerSounds());
     const [error, setError] = useState("");
+    const [shape, setShape] = useState(getSavedShape);
+    const shapeRef = useRef(shape); // read by the drawing, so a new shape keeps the video running
 
     useEffect(() => {
         const video = videoRef.current!;
         const canvas = document.createElement("canvas");
-        canvas.width = WINDOW_WIDTH * WINDOW_SCALE;
-        canvas.height = WINDOW_HEIGHT * WINDOW_SCALE;
         const context = canvas.getContext("2d")!;
 
         const draw = () => {
             connection.tick();
             drawWindow(context, {
+                shape: shapeRef.current,
                 name: connection.player?.name ?? "",
                 view: getCountdownView(connection.timer?.sendAt ?? null, connection.serverNow()),
                 isOnline: connection.status === "online",
@@ -58,6 +68,12 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
             sounds.close();
         };
     }, [connection, sounds]);
+
+    const handleShape = (newShape: WindowShape) => {
+        shapeRef.current = newShape;
+        setShape(newShape);
+        writeJson(SHAPE_KEY, newShape);
+    };
 
     const handleStart = () => {
         const video = videoRef.current!;
@@ -86,8 +102,21 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
                 playsInline
                 autoPlay
                 aria-label="Your countdown"
-                style={{ width: WINDOW_WIDTH, alignSelf: "center", borderRadius: 4 }}
+                style={{ width: WINDOW_SHAPES[shape].width, alignSelf: "center", borderRadius: 4 }}
             />
+            <HStack justifyContent="center" role="group" aria-label="Window shape">
+                {SHAPES.map((option) => (
+                    <Button
+                        key={option}
+                        variant={option === shape ? "solid" : "outline"}
+                        colorPalette={option === shape ? "blue" : "gray"}
+                        aria-pressed={option === shape}
+                        onClick={() => handleShape(option)}
+                    >
+                        {WINDOW_SHAPES[option].label} {option}
+                    </Button>
+                ))}
+            </HStack>
             <Button size="lg" colorPalette="blue" disabled={!canStart} onClick={handleStart}>
                 Start floating timer
             </Button>
