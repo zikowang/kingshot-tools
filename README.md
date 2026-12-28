@@ -10,7 +10,7 @@ Built with [Astro](https://astro.build), React and [Chakra UI](https://chakra-ui
 | --- | --- |
 | `/calendar` | Event calendar for the 28-day cycle |
 | `/calculators/rally-time` | Rally timer: start times per leader for a shared hit time (UTC) |
-| `/timer` | Floating countdown for one player, to keep over the game (needs the group code) |
+| `/timer` | Floating countdown for one player, to keep over the game (needs a group code) |
 | `/calculators/troop` | Troop training and promotion time, cost and points |
 | `/calculators/truegold` | Truegold building upgrade time and cost |
 | `/calculators/replenishment-time` | Replenishment time |
@@ -67,12 +67,9 @@ npm --prefix worker run dev
 
 `npm run dev` then uses it through `.env.development`. Check it with `npm --prefix worker run check` and `npm --prefix worker test`.
 
-It needs two secrets, which never go into the repo or the page:
+Every Rally Timer page has its own group with its own group code. The code is made in the browser, saved there next to the starters, and shown under "Floating timers". Players type it on `/timer`. Groups cannot see each other.
 
-| Secret | Who has it |
-| --- | --- |
-| `GROUP_CODE` | Every player, to open `/timer` |
-| `ADMIN_SECRET` | Whoever sends and cancels timers |
+Sending and cancelling also needs the secret `ADMIN_SECRET`. It never goes into the repo or the page.
 
 Pushing to `main` does **not** deploy the server. Deploy it by hand with `npm --prefix worker run deploy`. If its address changes, update `src/lib/timer/config.ts` or set `PUBLIC_TIMER_URL` for the site build.
 

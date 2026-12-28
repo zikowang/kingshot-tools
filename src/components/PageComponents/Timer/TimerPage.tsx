@@ -2,6 +2,7 @@
 
 import ReactLayout from "@/layouts/ReactLayout";
 import { readJson, writeJson } from "@/lib/localStorage";
+import { normalizeGroupCode } from "@/lib/timer/groupCode";
 import { Button, Input, Text, VStack } from "@chakra-ui/react";
 import { useState, type FormEvent } from "react";
 import FloatingWindow from "./FloatingWindow";
@@ -22,7 +23,10 @@ const CodeForm = ({ onSubmit }: { onSubmit: (code: string) => void }) => {
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
-        if (code.trim()) onSubmit(code.trim());
+
+        const cleanCode = normalizeGroupCode(code);
+
+        if (cleanCode) onSubmit(cleanCode);
     };
 
     return (

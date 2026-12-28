@@ -26,7 +26,6 @@ export type SocketLike = Pick<
 export type ConnectionStatus = "connecting" | "online" | "offline" | "refused";
 
 type Options = {
-    code: string;
     playerId: string | null;
     openSocket: () => SocketLike;
     /** Called when status, player list, player or timer changed. */
@@ -129,7 +128,7 @@ export class TimerConnection {
     }
 
     private sayHello() {
-        this.send({ type: "hello", code: this.options.code, playerId: this.playerId });
+        this.send({ type: "hello", playerId: this.playerId });
     }
 
     private send(message: ClientMessage) {

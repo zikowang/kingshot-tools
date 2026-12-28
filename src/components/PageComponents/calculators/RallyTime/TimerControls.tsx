@@ -9,15 +9,18 @@ import {
     WrongSecretError,
 } from "@/lib/timer/adminApi";
 import { getCountdownView } from "@/lib/timer/countdown";
+import { createGroupCode, formatGroupCode, isGroupCode } from "@/lib/timer/groupCode";
 import type { AdminState } from "@/lib/timer/protocol";
 import { useNow } from "@/lib/useNow";
 import { Box, Button, HStack, Input, Text, VStack } from "@chakra-ui/react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { LuSend, LuX } from "react-icons/lu";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { LuClipboardCopy, LuSend, LuX } from "react-icons/lu";
 import type { RallyStarterResult } from "./rallyTime";
 import { getSendTimersRequest } from "./timerRequest";
 
 const SECRET_KEY = "timer.adminSecret";
+// Not "timer.groupCode": that one is what this device joined as a player.
+const OWN_GROUP_KEY = "timer.ownGroupCode";
 const REFRESH_MS = 5_000;
 const NAME_SYNC_DELAY_MS = 1_000;
 
@@ -48,9 +51,23 @@ const SecretForm = ({ onSubmit }: { onSubmit: (secret: string) => void }) => {
     );
 };
 
+/** This page's own group. Saved next to the starters, so both stay together on this device. */
+function getOwnGroupCode() {
+    const saved = readJson<string>(OWN_GROUP_KEY);
+
+    if (saved && isGroupCode(saved)) return saved;
+
+    const code = createGroupCode();
+    writeJson(OWN_GROUP_KEY, code);
+
+    return code;
+}
+
 /** Sends each player's start time to their floating timer (/timer), and shows who is connected. */
 const TimerControls = ({ starters }: { starters: RallyStarterResult[] }) => {
     const [secret, setSecret] = useState(() => readJson<string>(SECRET_KEY));
+    const [groupCode] = useState(getOwnGroupCode);
+    const access = useMemo(() => (secret ? { secret, groupCode } : null), [secret, groupCode]);
     const [state, setState] = useState<AdminState | null>(null);
     const [clockOffset, setClockOffset] = useState(0);
     const [error, setError] = useState("");
@@ -80,34 +97,34 @@ const TimerControls = ({ starters }: { starters: RallyStarterResult[] }) => {
     }, []);
 
     useEffect(() => {
-        if (!secret) return;
+        if (!access) return;
 
         const refresh = () => {
-            if (!document.hidden) run(getAdminState(secret));
+            if (!document.hidden) run(getAdminState(access));
         };
 
         refresh();
         const interval = setInterval(refresh, REFRESH_MS);
 
         return () => clearInterval(interval);
-    }, [secret, run]);
+    }, [access, run]);
 
-    // Players can pick their name before the first send. Only edits are synced, never just
-    // opening the page: another device with an older list must not replace everybody.
+    // The first sync makes the group on the server. Later ones keep the names up to date, so
+    // players can pick theirs before the first send.
     const names = JSON.stringify(getSendTimersRequest(starters, []).players);
     const syncedNames = useRef(names);
-    const isServerEmpty = state?.players.length === 0;
+    const isServerEmpty = state?.players.length === 0 && starters.length > 0;
 
     useEffect(() => {
-        if (!secret || !state || (names === syncedNames.current && !isServerEmpty)) return;
+        if (!access || !state || (names === syncedNames.current && !isServerEmpty)) return;
 
         const timeout = setTimeout(() => {
             syncedNames.current = names;
-            run(sendTimers(secret, { players: JSON.parse(names), timers: [] }));
+            run(sendTimers(access, { players: JSON.parse(names), timers: [] }));
         }, NAME_SYNC_DELAY_MS);
 
         return () => clearTimeout(timeout);
-    }, [secret, state, names, isServerEmpty, run]);
+    }, [access, state, names, isServerEmpty, run]);
 
     const handleSecret = (value: string) => {
         writeJson(SECRET_KEY, value);
@@ -131,7 +148,24 @@ const TimerControls = ({ starters }: { starters: RallyStarterResult[] }) => {
             {!secret && <SecretForm onSubmit={handleSecret} />}
             {error && <Text color="red.500">{error}</Text>}
 
-            {secret && (
+            {access && (
+                <HStack>
+                    <Text>Group code for your players:</Text>
+                    <Text fontWeight="bold" fontFamily="mono" fontSize="lg">
+                        {formatGroupCode(groupCode)}
+                    </Text>
+                    <Button
+                        size="xs"
+                        variant="ghost"
+                        aria-label="Copy group code"
+                        onClick={() => navigator.clipboard.writeText(formatGroupCode(groupCode))}
+                    >
+                        <LuClipboardCopy />
+                    </Button>
+                </HStack>
+            )}
+
+            {access && (
                 <HStack flexWrap="wrap">
                     <Button
                         colorPalette="blue"
@@ -139,7 +173,7 @@ const TimerControls = ({ starters }: { starters: RallyStarterResult[] }) => {
                         onClick={() => {
                             syncedNames.current = names;
                             handleAction(
-                                sendTimers(secret, getSendTimersRequest(starters, active))
+                                sendTimers(access, getSendTimersRequest(starters, active))
                             );
                         }}
                     >
@@ -149,14 +183,14 @@ const TimerControls = ({ starters }: { starters: RallyStarterResult[] }) => {
                         variant="outline"
                         colorPalette="red"
                         disabled={isBusy || !hasTimers}
-                        onClick={() => handleAction(cancelAllTimers(secret))}
+                        onClick={() => handleAction(cancelAllTimers(access))}
                     >
                         Cancel all
                     </Button>
                 </HStack>
             )}
 
-            {secret &&
+            {access &&
                 state?.players.map(({ id, name, connected, timer }) => {
                     const { big } = getCountdownView(timer?.sendAt ?? null, now);
 
@@ -181,7 +215,7 @@ const TimerControls = ({ starters }: { starters: RallyStarterResult[] }) => {
                                 visibility={timer ? "visible" : "hidden"}
                                 disabled={isBusy}
                                 aria-label={`Cancel timer of ${name}`}
-                                onClick={() => handleAction(cancelTimer(secret, id))}
+                                onClick={() => handleAction(cancelTimer(access, id))}
                             >
                                 <LuX />
                             </Button>

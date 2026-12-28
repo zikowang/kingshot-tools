@@ -2,18 +2,25 @@
 
 import { evictDurableObject, reset } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { AdminState, StateMessage } from "../../src/lib/timer/protocol.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+    GROUP_CODE_HEADER,
+    SOCKET_PROTOCOL,
+    type AdminState,
+    type StateMessage,
+} from "../../src/lib/timer/protocol.ts";
 
+const GROUP = "gruppe22";
+const OTHER_GROUP = "andere33";
 const ANNA = { id: "a", name: "Anna" };
 const BEN = { id: "b", name: "Ben" };
 const PLAYERS = [ANNA, BEN];
 const inSeconds = (s: number): number => Date.now() + s * 1000;
 
-function admin(method: string, path = "", body?: unknown, secret = "test-admin") {
+function admin(method: string, path = "", body?: unknown, secret = "test-admin", group = GROUP) {
     return exports.default.fetch(`https://timer.test/admin/timers${path}`, {
         method,
-        headers: { Authorization: `Bearer ${secret}` },
+        headers: { Authorization: `Bearer ${secret}`, [GROUP_CODE_HEADER]: group },
         body: body === undefined ? undefined : JSON.stringify(body),
     });
 }
@@ -22,9 +29,9 @@ const sendTimers = (timers: { id: string; sendAt: number }[], players = PLAYERS)
     admin("POST", "", { players, timers });
 
 /** A phone: collects what the server sends. */
-async function openPhone() {
+async function openPhone(code = GROUP) {
     const response = await exports.default.fetch("https://timer.test/ws", {
-        headers: { Upgrade: "websocket" },
+        headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": `${SOCKET_PROTOCOL}, ${code}` },
     });
     const ws = response.webSocket!;
     const states: StateMessage[] = [];
@@ -38,9 +45,10 @@ async function openPhone() {
     ws.addEventListener("close", (e) => (phone.closeCode = e.code));
     return phone;
 }
-async function join(playerId: string | null, code = "test-group") {
-    const phone = await openPhone();
-    phone.ws.send(JSON.stringify({ type: "hello", code, playerId }));
+async function join(playerId: string | null, code = GROUP) {
+    const phone = await openPhone(code);
+    // A refused phone may already be closed.
+    if (!phone.closeCode) phone.ws.send(JSON.stringify({ type: "hello", playerId }));
     await vi.waitFor(() => expect(phone.states.length + phone.closeCode).toBeGreaterThan(0));
     return phone;
 }
@@ -56,7 +64,7 @@ describe("access", () => {
     ])("refuses %s %s without the admin secret", async (method, path) => {
         await sendTimers([{ id: "a", sendAt: inSeconds(60) }]);
 
-        for (const wrong of ["", "nope", "test-group"]) {
+        for (const wrong of ["", "nope", GROUP]) {
             const body = method === "POST" ? { players: [], timers: [] } : undefined;
             expect((await admin(method, path, body, wrong)).status).toBe(401);
         }
@@ -65,21 +73,20 @@ describe("access", () => {
 
     it("refuses a wrong group code and tells nothing", async () => {
         await sendTimers([]);
-        for (const wrong of ["nope", "", "test-admin"]) {
+        for (const wrong of ["nope", "", "test-admin", OTHER_GROUP]) {
             const phone = await join("a", wrong);
             expect(phone.closeCode).toBe(4001);
             expect(phone.states).toHaveLength(0);
         }
     });
 
-    it("refuses a phone that skips the code, and sends it no timers", async () => {
-        const phone = await openPhone();
-        await sendTimers([{ id: "a", sendAt: inSeconds(60) }]);
-        phone.ws.send(JSON.stringify({ type: "ping", t0: 1 }));
+    it("does not make a group when somebody guesses a code", async () => {
+        expect((await join("a", OTHER_GROUP)).closeCode).toBe(4001);
+        expect((await join("a", OTHER_GROUP)).closeCode).toBe(4001);
+    });
 
-        await vi.waitFor(() => expect(phone.closeCode).toBe(4001));
-        expect(phone.states).toHaveLength(0);
-        expect(phone.pongs).toHaveLength(0);
+    it("needs a proper group code from the admin too", async () => {
+        expect((await admin("GET", "", undefined, "test-admin", "short")).status).toBe(400);
     });
 
     it("shows a player only their own timer", async () => {
@@ -97,6 +104,46 @@ describe("access", () => {
         });
         expect(response.status).toBe(204);
         expect(response.headers.get("Access-Control-Allow-Headers")).toContain("Authorization");
+    });
+});
+
+describe("groups", () => {
+    const sendAt = Date.now() + 60_000;
+    const otherAnna = { id: "a", name: "Other Anna" };
+
+    beforeEach(async () => {
+        await sendTimers([{ id: "a", sendAt }]);
+        const body = { players: [otherAnna], timers: [{ id: "a", sendAt: sendAt + 5_000 }] };
+        await admin("POST", "", body, "test-admin", OTHER_GROUP);
+    });
+
+    it("keeps players and timers of two groups apart, even with the same player id", async () => {
+        const [ours, theirs] = await Promise.all([join("a"), join("a", OTHER_GROUP)]);
+
+        expect(ours.states[0]).toMatchObject({ players: PLAYERS, player: ANNA, timer: { sendAt } });
+        expect(theirs.states[0]).toMatchObject({
+            players: [otherAnna],
+            player: otherAnna,
+            timer: { sendAt: sendAt + 5_000 },
+        });
+    });
+
+    it("cancels, sends and shows connected phones only in its own group", async () => {
+        const theirs = await join("a", OTHER_GROUP);
+        expect((await adminState()).players[0]?.connected).toBe(false);
+
+        await sendTimers([{ id: "a", sendAt: sendAt + 9_000 }]);
+        await admin("DELETE", "/a");
+        await admin("DELETE");
+        expect((await adminState()).players[0]?.timer).toBeNull();
+
+        const response = await admin("GET", "", undefined, "test-admin", OTHER_GROUP);
+        const other: AdminState = await response.json();
+        expect(other.players[0]).toMatchObject({
+            connected: true,
+            timer: { sendAt: sendAt + 5_000 },
+        });
+        expect(theirs.states).toHaveLength(1);
     });
 });
 
@@ -188,7 +235,7 @@ describe("restart and reconnect", () => {
     it("keeps players and timers when the server restarts", async () => {
         const sendAt = inSeconds(60);
         await sendTimers([{ id: "a", sendAt }]);
-        await evictDurableObject(exports.TimerRoom.getByName("main"));
+        await evictDurableObject(exports.TimerRoom.getByName(GROUP));
 
         expect((await join("a")).states[0]).toMatchObject({ player: ANNA, timer: { sendAt } });
     });
@@ -203,6 +250,7 @@ describe("restart and reconnect", () => {
     });
 
     it("answers pings with server time", async () => {
+        await sendTimers([]);
         const phone = await join("a");
         phone.ws.send(JSON.stringify({ type: "ping", t0: 123 }));
 

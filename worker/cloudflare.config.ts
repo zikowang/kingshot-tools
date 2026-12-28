@@ -10,9 +10,7 @@ export default defineConfig({
         entrypoint,
         observability: { enabled: true, logs: { enabled: true } },
         env: {
-            // Players join with this. Local values live in .dev.vars, see .dev.vars.example.
-            GROUP_CODE: bindings.secret(),
-            // Needed to send and cancel timers.
+            // Needed to send and cancel timers. Local value lives in .dev.vars, see .dev.vars.example.
             ADMIN_SECRET: bindings.secret(),
         },
         exports: { TimerRoom: exports.durableObject({ storage: "sqlite" }) },

@@ -1,14 +1,21 @@
 /** @format */
 
 import { TIMER_URL } from "./config";
-import type { AdminState, SendTimersRequest } from "./protocol";
+import { GROUP_CODE_HEADER, type AdminState, type SendTimersRequest } from "./protocol";
+
+export type AdminAccess = { secret: string; groupCode: string };
 
 export class WrongSecretError extends Error {}
 
-async function call(secret: string, method: string, path = "", body?: SendTimersRequest) {
+async function call(
+    { secret, groupCode }: AdminAccess,
+    method: string,
+    path = "",
+    body?: SendTimersRequest
+) {
     const response = await fetch(`${TIMER_URL}/admin/timers${path}`, {
         method,
-        headers: { Authorization: `Bearer ${secret}` },
+        headers: { Authorization: `Bearer ${secret}`, [GROUP_CODE_HEADER]: groupCode },
         body: body && JSON.stringify(body),
     });
 
@@ -18,9 +25,9 @@ async function call(secret: string, method: string, path = "", body?: SendTimers
     return (await response.json()) as AdminState;
 }
 
-export const getAdminState = (secret: string) => call(secret, "GET");
-export const sendTimers = (secret: string, request: SendTimersRequest) =>
-    call(secret, "POST", "", request);
-export const cancelTimer = (secret: string, playerId: string) =>
-    call(secret, "DELETE", `/${encodeURIComponent(playerId)}`);
-export const cancelAllTimers = (secret: string) => call(secret, "DELETE");
+export const getAdminState = (access: AdminAccess) => call(access, "GET");
+export const sendTimers = (access: AdminAccess, request: SendTimersRequest) =>
+    call(access, "POST", "", request);
+export const cancelTimer = (access: AdminAccess, playerId: string) =>
+    call(access, "DELETE", `/${encodeURIComponent(playerId)}`);
+export const cancelAllTimers = (access: AdminAccess) => call(access, "DELETE");

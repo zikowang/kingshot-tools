@@ -1,8 +1,7 @@
 /** @format */
 
-import { DurableObject, env } from "cloudflare:workers";
+import { DurableObject } from "cloudflare:workers";
 import {
-    CLOSE_WRONG_CODE,
     SEND_NOW_MS,
     type AdminState,
     type Player,
@@ -10,42 +9,41 @@ import {
     type ServerMessage,
     type Timer,
 } from "../../src/lib/timer/protocol.ts";
-import { isSecret } from "./auth.ts";
+import { acceptSocket, refuseSocket } from "./socket.ts";
 
 /** Phones ping every 20 s, so two missed pings mean the phone is gone. */
 const CONNECTED_MS = 50_000;
-const MAX_HELLO_MS = 15_000;
 const MAX_MESSAGE = 500;
 
 /** Kept on the socket itself, so it survives hibernation. */
-type Session = { joined: boolean; playerId: string | null; seenAt: number };
+type Session = { playerId: string | null; seenAt: number };
 
-/** The one room of the group: player list, active timers and all connected phones. */
+/**
+ * One group: its player list, active timers and connected phones. The Worker finds the room
+ * by group code, so whoever gets here with a code can only ever see that group.
+ */
 export class TimerRoom extends DurableObject {
     private readonly sql: SqlStorage;
 
     constructor(ctx: DurableObjectState, e: Cloudflare.Env) {
         super(ctx, e);
         this.sql = ctx.storage.sql;
-        this.sql.exec(
-            "CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL)"
-        );
-        this.sql.exec(
-            "CREATE TABLE IF NOT EXISTS timers (player_id TEXT PRIMARY KEY, send_at INTEGER NOT NULL, set_at INTEGER NOT NULL)"
-        );
     }
 
     // --- phones ---
 
     override fetch(): Response {
+        // Only the admin makes groups. Guessing a code must not.
+        if (!this.isGroup()) return refuseSocket();
+
         this.dropDeadSockets();
         const { 0: client, 1: server } = new WebSocketPair();
         this.ctx.acceptWebSocket(server);
-        setSession(server, { joined: false, playerId: null, seenAt: Date.now() });
-        return new Response(null, { status: 101, webSocket: client });
+        setSession(server, { playerId: null, seenAt: Date.now() });
+        return acceptSocket(client);
     }
 
-    override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    override webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): void {
         const message = parseMessage(raw);
         if (!message) {
             ws.close(1008, "Bad message");
@@ -53,28 +51,11 @@ export class TimerRoom extends DurableObject {
         }
 
         if (message.type === "hello") {
-            // The code comes in a message, never in the URL.
-            if (
-                typeof message.code !== "string" ||
-                !(await isSecret(message.code, env.GROUP_CODE))
-            ) {
-                ws.close(CLOSE_WRONG_CODE, "Wrong code");
-                return;
-            }
             const playerId = typeof message.playerId === "string" ? message.playerId : null;
-            setSession(ws, { joined: true, playerId, seenAt: Date.now() });
+            setSession(ws, { playerId, seenAt: Date.now() });
             this.sendState(ws, playerId);
-            return;
-        }
-
-        const session = getSession(ws);
-        if (!session.joined) {
-            ws.close(CLOSE_WRONG_CODE, "Say hello first");
-            return;
-        }
-
-        if (message.type === "ping" && typeof message.t0 === "number") {
-            setSession(ws, { ...session, seenAt: Date.now() });
+        } else if (message.type === "ping" && typeof message.t0 === "number") {
+            setSession(ws, { ...getSession(ws), seenAt: Date.now() });
             send(ws, { type: "pong", t0: message.t0, now: Date.now() });
         }
     }
@@ -86,6 +67,7 @@ export class TimerRoom extends DurableObject {
     // --- admin (the Worker checks the secret before calling these) ---
 
     sendTimers({ players, timers }: SendTimersRequest): AdminState {
+        this.createGroup();
         const setAt = this.nextSetAt();
         this.ctx.storage.transactionSync(() => {
             this.sql.exec("DELETE FROM players");
@@ -106,13 +88,13 @@ export class TimerRoom extends DurableObject {
     }
 
     cancelTimer(playerId: string): AdminState {
-        this.sql.exec("DELETE FROM timers WHERE player_id = ?", playerId);
+        if (this.isGroup()) this.sql.exec("DELETE FROM timers WHERE player_id = ?", playerId);
         this.broadcast();
         return this.getAdminState();
     }
 
     cancelAllTimers(): AdminState {
-        this.sql.exec("DELETE FROM timers");
+        if (this.isGroup()) this.sql.exec("DELETE FROM timers");
         this.broadcast();
         return this.getAdminState();
     }
@@ -123,7 +105,7 @@ export class TimerRoom extends DurableObject {
             this.ctx
                 .getWebSockets()
                 .map(getSession)
-                .filter((s) => s.joined && now - s.seenAt < CONNECTED_MS)
+                .filter((s) => now - s.seenAt < CONNECTED_MS)
                 .map((s) => s.playerId)
         );
         return {
@@ -138,7 +120,24 @@ export class TimerRoom extends DurableObject {
 
     // --- helpers ---
 
+    /** A group exists once the admin saved a player list for its code. */
+    private isGroup(): boolean {
+        return (
+            this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'players'").toArray().length > 0
+        );
+    }
+
+    private createGroup(): void {
+        this.sql.exec(
+            "CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL)"
+        );
+        this.sql.exec(
+            "CREATE TABLE IF NOT EXISTS timers (player_id TEXT PRIMARY KEY, send_at INTEGER NOT NULL, set_at INTEGER NOT NULL)"
+        );
+    }
+
     private getPlayers(): Player[] {
+        if (!this.isGroup()) return [];
         return this.sql.exec<Player>("SELECT id, name FROM players ORDER BY position").toArray();
     }
 
@@ -163,8 +162,7 @@ export class TimerRoom extends DurableObject {
 
     private broadcast(): void {
         for (const ws of this.ctx.getWebSockets()) {
-            const session = getSession(ws);
-            if (session.joined) this.sendState(ws, session.playerId);
+            this.sendState(ws, getSession(ws).playerId);
         }
     }
 
@@ -179,8 +177,7 @@ export class TimerRoom extends DurableObject {
     private dropDeadSockets(): void {
         const now = Date.now();
         for (const ws of this.ctx.getWebSockets()) {
-            const { joined, seenAt } = getSession(ws);
-            if (now - seenAt > (joined ? CONNECTED_MS * 2 : MAX_HELLO_MS)) ws.close(1001, "Gone");
+            if (now - getSession(ws).seenAt > CONNECTED_MS * 2) ws.close(1001, "Gone");
         }
     }
 }
@@ -192,7 +189,6 @@ function setSession(ws: WebSocket, session: Session): void {
 function getSession(ws: WebSocket): Session {
     return (
         (ws.deserializeAttachment() as Session | null) ?? {
-            joined: false,
             playerId: null,
             seenAt: 0,
         }

@@ -1,8 +1,11 @@
 /** @format */
 
 import { env, exports } from "cloudflare:workers";
+import { isGroupCode } from "../../src/lib/timer/groupCode.ts";
+import { GROUP_CODE_HEADER } from "../../src/lib/timer/protocol.ts";
 import { isSecret } from "./auth.ts";
 import { parseSendTimers } from "./request.ts";
+import { getSocketCode, refuseSocket } from "./socket.ts";
 
 export { TimerRoom } from "./room.ts";
 
@@ -12,7 +15,7 @@ const TIMER_PATH = "/admin/timers";
 const CORS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, DELETE",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Headers": `Authorization, Content-Type, ${GROUP_CODE_HEADER}`,
     "Access-Control-Max-Age": "86400",
     "Cache-Control": "no-store",
 };
@@ -26,7 +29,10 @@ async function handleAdmin(request: Request, pathname: string): Promise<Response
     const secret = request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
     if (!(await isSecret(secret, env.ADMIN_SECRET))) return reply({ error: "Wrong secret" }, 401);
 
-    const room = exports.TimerRoom.getByName("main");
+    const code = request.headers.get(GROUP_CODE_HEADER) ?? "";
+    if (!isGroupCode(code)) return reply({ error: "Bad group code" }, 400);
+
+    const room = exports.TimerRoom.getByName(code);
 
     if (pathname === TIMER_PATH) {
         if (request.method === "GET") return reply(await room.getAdminState());
@@ -56,7 +62,11 @@ export default {
             if (request.headers.get("Upgrade") !== "websocket") {
                 return new Response("WebSocket only", { status: 426 });
             }
-            return exports.TimerRoom.getByName("main").fetch(request);
+
+            const code = getSocketCode(request);
+            return isGroupCode(code)
+                ? exports.TimerRoom.getByName(code).fetch(request)
+                : refuseSocket();
         }
         if (pathname.startsWith("/admin/")) return handleAdmin(request, pathname);
 

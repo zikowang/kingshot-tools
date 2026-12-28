@@ -60,7 +60,6 @@ beforeEach(() => {
     vi.useFakeTimers({ now: START });
     sockets = [];
     connection = new TimerConnection({
-        code: "group",
         playerId: "a",
         openSocket: () => {
             sockets.push(new FakeSocket());
@@ -79,10 +78,10 @@ function goOnline(patch?: Partial<StateMessage>) {
 }
 
 describe("TimerConnection", () => {
-    it("says hello with code and player, then is online", () => {
+    it("says hello with its player, then is online", () => {
         goOnline();
 
-        expect(last().sent[0]).toEqual({ type: "hello", code: "group", playerId: "a" });
+        expect(last().sent[0]).toEqual({ type: "hello", playerId: "a" });
         expect(connection.status).toBe("online");
         expect(connection.player).toEqual(ANNA);
     });
