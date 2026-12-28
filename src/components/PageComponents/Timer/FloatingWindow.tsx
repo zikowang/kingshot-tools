@@ -4,6 +4,7 @@ import { Button, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
 import type { TimerConnection } from "@/lib/timer/connection";
 import { getCountdownView, isBlinkOn } from "@/lib/timer/countdown";
+import { TimerSounds } from "./timerSounds";
 import { drawWindow, WINDOW_HEIGHT, WINDOW_SCALE, WINDOW_WIDTH } from "./drawWindow";
 
 const FRAMES_PER_SECOND = 10;
@@ -18,6 +19,7 @@ type Props = { connection: TimerConnection; canStart: boolean };
 /** The countdown, drawn on a canvas and played as a video, so it can float over the game. */
 const FloatingWindow = ({ connection, canStart }: Props) => {
     const videoRef = useRef<SafariVideo>(null);
+    const [sounds] = useState(() => new TimerSounds());
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -35,6 +37,12 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
                 isOnline: connection.status === "online",
                 isSwapped: isBlinkOn(Date.now() - connection.timerReceivedAt),
             });
+            // Last, so a sound error can never stop the countdown.
+            sounds.update({
+                timer: connection.timer,
+                timerReceivedAt: connection.timerReceivedAt,
+                serverNow: connection.serverNow(),
+            });
         };
 
         draw();
@@ -45,8 +53,11 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
         // An interval keeps running behind the game. requestAnimationFrame would stop.
         const interval = setInterval(draw, 1000 / FRAMES_PER_SECOND);
 
-        return () => clearInterval(interval);
-    }, [connection]);
+        return () => {
+            clearInterval(interval);
+            sounds.close();
+        };
+    }, [connection, sounds]);
 
     const handleStart = () => {
         const video = videoRef.current!;
@@ -64,6 +75,7 @@ const FloatingWindow = ({ connection, canStart }: Props) => {
         } catch {
             showError();
         }
+        sounds.unlock();
     };
 
     return (

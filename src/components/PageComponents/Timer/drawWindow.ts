@@ -3,17 +3,17 @@
 import type { CountdownView } from "@/lib/timer/countdown";
 
 // One flat line, so the floating window covers little of the game.
-export const WINDOW_WIDTH = 214;
-export const WINDOW_HEIGHT = 36;
+export const WINDOW_WIDTH = 154;
+export const WINDOW_HEIGHT = 26;
 /** Video pixels per unit: phones blow the video up, so it needs more pixels to stay sharp. */
-export const WINDOW_SCALE = 3;
+export const WINDOW_SCALE = 4;
 
 const NAME_LETTERS = 5;
-const FONT_SIZE = 28;
+const FONT_SIZE = 20;
 const TENTHS_SIZE = 16;
-const PADDING = 5;
-const NAME_WIDTH = 92; // 5 letters
-const TIME_WIDTH = 104; // 6 letters
+const PADDING = 4;
+const NAME_WIDTH = 66; // 5 letters
+const TIME_WIDTH = 74; // 6 letters
 const TIME_X = WINDOW_WIDTH - PADDING - TIME_WIDTH;
 const BASELINE = WINDOW_HEIGHT / 2 + FONT_SIZE * 0.36;
 const COLORS: Record<CountdownView["state"], string> = {
@@ -74,7 +74,7 @@ export function drawWindow(
     if (!isOnline) {
         g.fillStyle = "#facc15";
         g.beginPath();
-        g.arc(WINDOW_WIDTH - 4, 4, 3, 0, Math.PI * 2);
+        g.arc(WINDOW_WIDTH - 3, 3, 2, 0, Math.PI * 2);
         g.fill();
     }
 }

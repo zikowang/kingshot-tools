@@ -1,7 +1,7 @@
 /** @format */
 
 import { describe, expect, it } from "vitest";
-import { getCountdownView, isBlinkOn } from "./countdown";
+import { getCountdownView, getSpokenText, isBlinkOn } from "./countdown";
 
 const SEND_AT = 1_000_000_000;
 const at = (msLeft: number) => getCountdownView(SEND_AT, SEND_AT - msLeft);
@@ -31,6 +31,25 @@ describe("getCountdownView", () => {
         expect(at(0).state).toBe("now");
         expect(at(-4_999).big).toBe("SEND NOW");
         expect(at(-5_000).state).toBe("waiting");
+    });
+});
+
+describe("getSpokenText", () => {
+    it.each([
+        [10_001, ""],
+        [10_000, "10"],
+        [9_001, "10"],
+        [9_000, "9"],
+        [1, "1"],
+        [0, "Send now"],
+        [-999, "Send now"],
+        [-1_000, ""],
+    ])("%i ms left says '%s'", (left, text) => {
+        expect(getSpokenText(SEND_AT, SEND_AT - left)).toBe(text);
+    });
+
+    it("says nothing without a timer", () => {
+        expect(getSpokenText(null, SEND_AT)).toBe("");
     });
 });
 
