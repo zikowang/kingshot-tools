@@ -1,7 +1,7 @@
 /** @format */
 
 import { describe, expect, it } from "vitest";
-import { getCountdownView, isBlinkOn, isGetReadyTime } from "./countdown";
+import { getCountdownView, isBlinkOn } from "./countdown";
 
 const SEND_AT = 1_000_000_000;
 const at = (msLeft: number) => getCountdownView(SEND_AT, SEND_AT - msLeft);
@@ -31,18 +31,6 @@ describe("getCountdownView", () => {
         expect(at(0).state).toBe("now");
         expect(at(-4_999).big).toBe("SEND NOW");
         expect(at(-5_000).state).toBe("waiting");
-    });
-});
-
-describe("isGetReadyTime", () => {
-    it.each([
-        [10_001, false],
-        [10_000, true],
-        [8_001, true],
-        [8_000, false],
-        [-1, false],
-    ])("%i ms left: %s", (left, expected) => {
-        expect(isGetReadyTime(SEND_AT, SEND_AT - left)).toBe(expected);
     });
 });
 

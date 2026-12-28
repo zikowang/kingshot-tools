@@ -1,19 +1,18 @@
 /** @format */
 
 import type { TimerConnection } from "@/lib/timer/connection";
-import { isGetReadyTime } from "@/lib/timer/countdown";
+import { getSecondsText, TimerCues } from "@/lib/timer/cues";
 
 type Snapshot = Pick<TimerConnection, "timer" | "timerReceivedAt"> & { serverNow: number };
 
 /**
- * Ping for a new timer, beep and voice 10 seconds before its end. Kept apart from the video,
- * which stays muted: a video with sound can pause the sound of the game.
+ * Plays the pings, beeps and the voice. Kept apart from the video, which stays muted: a video
+ * with sound can pause the sound of the game.
  */
 export class TimerSounds {
     private audio: AudioContext | null = null;
-    private lastReceivedAt = -Infinity;
-    /** Send time of the timer that already had its "get ready". */
-    private readyFor = 0;
+    private readonly cues = new TimerCues();
+    private latest: Snapshot | null = null;
 
     /** Must run inside a tap. Browsers keep pages silent before that. */
     unlock() {
@@ -25,21 +24,20 @@ export class TimerSounds {
     }
 
     /** Call often, it finds out itself if something is due. */
-    update({ timer, timerReceivedAt, serverNow }: Snapshot) {
-        const isNewTimer = timerReceivedAt !== this.lastReceivedAt;
-        const isGetReady =
-            timer !== null &&
-            timer.sendAt !== this.readyFor &&
-            isGetReadyTime(timer.sendAt, serverNow);
+    update(snapshot: Snapshot) {
+        const { timer, timerReceivedAt, serverNow } = snapshot;
+        const cues = this.cues.next(timer, timerReceivedAt, serverNow);
+        this.latest = snapshot;
 
-        // Remembered first, so a sound that fails is not tried again and again.
-        this.lastReceivedAt = timerReceivedAt;
-        if (isGetReady) this.readyFor = timer.sendAt;
+        const isNewTimer = cues.includes("ping");
 
         if (isNewTimer) this.play([880, 1320]); // two short notes, going up
-        if (isGetReady) {
+        if (cues.includes("seconds")) {
+            this.speakLater(isNewTimer ? 550 : 0, (msLeft) => getSecondsText(msLeft));
+        }
+        if (cues.includes("ready")) {
             this.play([1000]);
-            setTimeout(() => this.speak("Get ready now"), 300); // after the beep
+            this.speakLater(300, () => "Get ready now");
         }
     }
 
@@ -66,6 +64,20 @@ export class TimerSounds {
             tone.start(start);
             tone.stop(start + 0.4);
         });
+    }
+
+    /** After the tone. Says nothing if the timer was cancelled or replaced meanwhile. */
+    private speakLater(delay: number, getText: (msLeft: number) => string) {
+        const setAt = this.latest?.timer?.setAt;
+
+        setTimeout(() => {
+            const { timer, serverNow } = this.latest ?? {};
+
+            if (!timer || serverNow === undefined || timer.setAt !== setAt) return;
+
+            const text = getText(timer.sendAt - serverNow);
+            if (text) this.speak(text);
+        }, delay);
     }
 
     private speak(text: string, volume = 1) {
