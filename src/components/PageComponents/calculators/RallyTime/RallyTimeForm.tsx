@@ -1,6 +1,7 @@
 /** @format */
 
 import CustomSelect from "@/components/ui/select";
+import { readJson, writeJson } from "@/lib/localStorage";
 import {
     Box,
     Button,
@@ -15,7 +16,7 @@ import {
     Text,
     VStack,
 } from "@chakra-ui/react";
-import { LuClock, LuUserPlus, LuUserRoundMinus } from "react-icons/lu";
+import { LuClock, LuGripVertical, LuUserPlus, LuUserRoundMinus } from "react-icons/lu";
 
 import { useState, type FocusEvent } from "react";
 import CustomStartPreset from "./CustomStartPreset";
@@ -32,6 +33,8 @@ import {
     type RallyStarterResult,
     type RallyTimerResult,
 } from "./rallyTime";
+import { applyRowOrder, moveItem, ROW_ORDER_STORAGE_KEY } from "./rowOrder";
+import { useRowDrag } from "./useRowDrag";
 
 const HIT_TIME_QUICK_SET_OPTIONS = [
     { label: "6:00", minutes: 6 },
@@ -61,15 +64,15 @@ const counterRallyOffsetCollection = createListCollection({
     })),
 });
 
-// Phone: [active][name ......][remove] / [  ][march][counter][offset]
+// Phone: [active][name ......][remove] / [drag][march][counter][offset]
 // Desktop: one row, matching the column titles.
 const STARTER_COLUMNS = {
     base: "44px minmax(0, 1fr) auto 80px",
-    md: "44px minmax(0, 1.4fr) minmax(0, 1fr) 60px 80px 44px",
+    md: "32px 44px minmax(0, 1.4fr) minmax(0, 1fr) 60px 80px 44px",
 };
 const STARTER_AREAS = {
-    base: `"active name name remove" ". march counter offset"`,
-    md: `"active name march counter offset remove"`,
+    base: `"active name name remove" "drag march counter offset"`,
+    md: `"drag active name march counter offset remove"`,
 };
 
 const PhoneLabel = ({ children }: { children: string }) => (
@@ -94,6 +97,21 @@ const RallyTimeForm = ({
     const inputTime =
         isStartMode && earliestStarter ? getTimeData(earliestStarter.rallyStartTime) : data.hitTime;
     const quickSetOptions = isStartMode ? START_TIME_QUICK_SET_OPTIONS : HIT_TIME_QUICK_SET_OPTIONS;
+
+    const [rowOrder, setRowOrder] = useState(() => readJson<string[]>(ROW_ORDER_STORAGE_KEY) ?? []);
+    const rows = applyRowOrder(data.rallyStarters, rowOrder);
+
+    const moveRow = (from: number, to: number) => {
+        const ids = moveItem(
+            rows.map((row) => row.id),
+            from,
+            to
+        );
+
+        writeJson(ROW_ORDER_STORAGE_KEY, ids);
+        setRowOrder(ids);
+    };
+    const { draggedIndex, getRowProps, getHandleProps } = useRowDrag(rows.length, moveRow);
 
     const toHitTime = (inputDate: Date) =>
         isStartMode && earliestStarter
@@ -180,9 +198,10 @@ const RallyTimeForm = ({
 
             <Separator size="lg" width="100%" />
 
-            <VStack maxWidth="600px" width="100%" gap={{ base: 3, md: 2 }} alignItems="stretch">
+            <VStack maxWidth="650px" width="100%" gap={{ base: 3, md: 2 }} alignItems="stretch">
                 {/* Column titles: desktop only. Phones show a small label per field. */}
                 <Grid hideBelow="md" gridTemplateColumns={STARTER_COLUMNS.md} gap={4} fontSize={14}>
+                    <GridItem />
                     <GridItem />
                     <GridItem>Leader</GridItem>
                     <GridItem>March Time (s)</GridItem>
@@ -191,147 +210,175 @@ const RallyTimeForm = ({
                     <GridItem />
                 </Grid>
 
-                {data.rallyStarters.map((starter, index) => {
-                    const rowOpacity = starter.active ? 1 : 0.4;
+                <VStack gap={{ base: 3, md: 2 }} alignItems="stretch">
+                    {rows.map((starter, index) => {
+                        const rowOpacity = starter.active ? 1 : 0.4;
 
-                    return (
-                        // Phone: a small card in two rows. Desktop: one table-like row.
-                        <Grid
-                            key={starter.id}
-                            gridTemplateColumns={STARTER_COLUMNS}
-                            gridTemplateAreas={STARTER_AREAS}
-                            gap={{ base: 2, md: 4 }}
-                            alignItems="center"
-                            borderWidth={{ base: "1px", md: 0 }}
-                            borderRadius="md"
-                            p={{ base: 3, md: 0 }}
-                        >
-                            <GridItem gridArea="active">
-                                <Switch.Root
-                                    colorPalette={"green"}
-                                    checked={starter.active ?? true}
-                                    onCheckedChange={(e) =>
-                                        updateStarter(starter.id, { active: e.checked })
-                                    }
-                                    aria-label="Active"
-                                >
-                                    <Switch.HiddenInput />
-                                    <Switch.Control>
-                                        <Switch.Thumb />
-                                    </Switch.Control>
-                                </Switch.Root>
-                            </GridItem>
+                        return (
+                            // Phone: a small card in two rows. Desktop: one table-like row.
+                            <Grid
+                                key={starter.id}
+                                {...getRowProps(index)}
+                                bg="bg"
+                                boxShadow={draggedIndex === index ? "md" : undefined}
+                                gridTemplateColumns={STARTER_COLUMNS}
+                                gridTemplateAreas={STARTER_AREAS}
+                                gap={{ base: 2, md: 4 }}
+                                alignItems="center"
+                                borderWidth={{ base: "1px", md: 0 }}
+                                borderRadius="md"
+                                p={{ base: 3, md: 0 }}
+                            >
+                                <GridItem gridArea="drag">
+                                    <Button
+                                        {...getHandleProps(index)}
+                                        type="button"
+                                        variant="ghost"
+                                        size="md"
+                                        minWidth="32px"
+                                        width="32px"
+                                        px={0}
+                                        color="fg.muted"
+                                        cursor={draggedIndex === index ? "grabbing" : "grab"}
+                                        touchAction="none"
+                                        userSelect="none"
+                                        aria-label={`Move ${starter.name || "leader"}, use arrow up or down`}
+                                        title="Drag to reorder"
+                                        disabled={rows.length === 1}
+                                    >
+                                        <LuGripVertical />
+                                    </Button>
+                                </GridItem>
 
-                            <GridItem gridArea="name" opacity={rowOpacity} minWidth={0}>
-                                <Input
-                                    value={starter.name}
-                                    placeholder={`Name Starter ${index + 1}`}
-                                    aria-label="Leader name"
-                                    onChange={(e) =>
-                                        updateStarter(starter.id, { name: e.target.value })
-                                    }
-                                    onFocus={selectOnFocus}
-                                />
-                            </GridItem>
+                                <GridItem gridArea="active">
+                                    <Switch.Root
+                                        colorPalette={"green"}
+                                        checked={starter.active ?? true}
+                                        onCheckedChange={(e) =>
+                                            updateStarter(starter.id, { active: e.checked })
+                                        }
+                                        aria-label="Active"
+                                    >
+                                        <Switch.HiddenInput />
+                                        <Switch.Control>
+                                            <Switch.Thumb />
+                                        </Switch.Control>
+                                    </Switch.Root>
+                                </GridItem>
 
-                            <GridItem gridArea="march" opacity={rowOpacity} minWidth={0}>
-                                <PhoneLabel>March (s)</PhoneLabel>
-                                <NumberInput.Root
-                                    value={String(starter.marchTimeSec)}
-                                    onValueChange={(e) =>
-                                        updateStarter(starter.id, {
-                                            marchTimeSec: Math.max(0, Number(e.value) || 0),
-                                        })
-                                    }
-                                    onFocus={selectOnFocus}
-                                    required
-                                    min={0}
-                                    step={1}
-                                    width="100%"
-                                >
-                                    <NumberInput.Scrubber />
-                                    <NumberInput.Input
-                                        inputMode="numeric"
-                                        aria-label="March time in seconds"
+                                <GridItem gridArea="name" opacity={rowOpacity} minWidth={0}>
+                                    <Input
+                                        value={starter.name}
+                                        placeholder={`Name Starter ${index + 1}`}
+                                        aria-label="Leader name"
+                                        onChange={(e) =>
+                                            updateStarter(starter.id, { name: e.target.value })
+                                        }
+                                        onFocus={selectOnFocus}
                                     />
-                                </NumberInput.Root>
-                            </GridItem>
+                                </GridItem>
 
-                            <GridItem gridArea="counter" opacity={rowOpacity}>
-                                <PhoneLabel>Counter</PhoneLabel>
-                                <Switch.Root
-                                    colorPalette={"blue"}
-                                    checked={starter.counterShadow ?? false}
-                                    onCheckedChange={(e) =>
-                                        updateStarter(starter.id, {
-                                            counterShadow: e.checked,
-                                            counterRallyOffsetSec:
-                                                starter.counterRallyOffsetSec ??
-                                                DEFAULT_COUNTER_RALLY_OFFSET_SEC,
-                                        })
-                                    }
-                                    aria-label="Counter rally"
-                                    height="40px"
-                                >
-                                    <Switch.HiddenInput />
-                                    <Switch.Control>
-                                        <Switch.Thumb />
-                                    </Switch.Control>
-                                </Switch.Root>
-                            </GridItem>
-
-                            <GridItem gridArea="offset" opacity={rowOpacity}>
-                                <PhoneLabel>Offset</PhoneLabel>
-                                {starter.counterShadow ? (
-                                    <CustomSelect
-                                        label=""
-                                        placeholder="Select offset"
-                                        value={String(
-                                            starter.counterRallyOffsetSec ??
-                                                DEFAULT_COUNTER_RALLY_OFFSET_SEC
-                                        )}
-                                        options={counterRallyOffsetCollection}
-                                        onChange={(value) =>
+                                <GridItem gridArea="march" opacity={rowOpacity} minWidth={0}>
+                                    <PhoneLabel>March (s)</PhoneLabel>
+                                    <NumberInput.Root
+                                        value={String(starter.marchTimeSec)}
+                                        onValueChange={(e) =>
                                             updateStarter(starter.id, {
-                                                counterRallyOffsetSec: Number(value),
+                                                marchTimeSec: Math.max(0, Number(e.value) || 0),
                                             })
                                         }
-                                    />
-                                ) : (
-                                    <Box
-                                        display="flex"
-                                        alignItems="center"
-                                        justifyContent="center"
+                                        onFocus={selectOnFocus}
+                                        required
+                                        min={0}
+                                        step={1}
+                                        width="100%"
+                                    >
+                                        <NumberInput.Scrubber />
+                                        <NumberInput.Input
+                                            inputMode="numeric"
+                                            aria-label="March time in seconds"
+                                        />
+                                    </NumberInput.Root>
+                                </GridItem>
+
+                                <GridItem gridArea="counter" opacity={rowOpacity}>
+                                    <PhoneLabel>Counter</PhoneLabel>
+                                    <Switch.Root
+                                        colorPalette={"blue"}
+                                        checked={starter.counterShadow ?? false}
+                                        onCheckedChange={(e) =>
+                                            updateStarter(starter.id, {
+                                                counterShadow: e.checked,
+                                                counterRallyOffsetSec:
+                                                    starter.counterRallyOffsetSec ??
+                                                    DEFAULT_COUNTER_RALLY_OFFSET_SEC,
+                                            })
+                                        }
+                                        aria-label="Counter rally"
                                         height="40px"
                                     >
-                                        <Text fontSize={12} color="gray.400">
-                                            Not counter
-                                        </Text>
-                                    </Box>
-                                )}
-                            </GridItem>
+                                        <Switch.HiddenInput />
+                                        <Switch.Control>
+                                            <Switch.Thumb />
+                                        </Switch.Control>
+                                    </Switch.Root>
+                                </GridItem>
 
-                            <GridItem gridArea="remove" justifySelf="end">
-                                <Button
-                                    type="button"
-                                    tabIndex={-1}
-                                    onClick={() =>
-                                        setStarters(
-                                            data.rallyStarters.filter((s) => s.id !== starter.id)
-                                        )
-                                    }
-                                    colorPalette={"red"}
-                                    variant="ghost"
-                                    size="md"
-                                    aria-label="Remove leader"
-                                    disabled={data.rallyStarters.length === 1}
-                                >
-                                    <LuUserRoundMinus />
-                                </Button>
-                            </GridItem>
-                        </Grid>
-                    );
-                })}
+                                <GridItem gridArea="offset" opacity={rowOpacity}>
+                                    <PhoneLabel>Offset</PhoneLabel>
+                                    {starter.counterShadow ? (
+                                        <CustomSelect
+                                            label=""
+                                            placeholder="Select offset"
+                                            value={String(
+                                                starter.counterRallyOffsetSec ??
+                                                    DEFAULT_COUNTER_RALLY_OFFSET_SEC
+                                            )}
+                                            options={counterRallyOffsetCollection}
+                                            onChange={(value) =>
+                                                updateStarter(starter.id, {
+                                                    counterRallyOffsetSec: Number(value),
+                                                })
+                                            }
+                                        />
+                                    ) : (
+                                        <Box
+                                            display="flex"
+                                            alignItems="center"
+                                            justifyContent="center"
+                                            height="40px"
+                                        >
+                                            <Text fontSize={12} color="gray.400">
+                                                Not counter
+                                            </Text>
+                                        </Box>
+                                    )}
+                                </GridItem>
+
+                                <GridItem gridArea="remove" justifySelf="end">
+                                    <Button
+                                        type="button"
+                                        tabIndex={-1}
+                                        onClick={() =>
+                                            setStarters(
+                                                data.rallyStarters.filter(
+                                                    (s) => s.id !== starter.id
+                                                )
+                                            )
+                                        }
+                                        colorPalette={"red"}
+                                        variant="ghost"
+                                        size="md"
+                                        aria-label="Remove leader"
+                                        disabled={data.rallyStarters.length === 1}
+                                    >
+                                        <LuUserRoundMinus />
+                                    </Button>
+                                </GridItem>
+                            </Grid>
+                        );
+                    })}
+                </VStack>
             </VStack>
 
             <Button
